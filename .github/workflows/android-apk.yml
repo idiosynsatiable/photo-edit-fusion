@@ -84,12 +84,15 @@ jobs:
         run: |
           test -s apps/web/dist/font-licenses/inter.txt
           test -s apps/web/dist/font-licenses/bebas-neue.txt
+          test -s apps/web/dist/font-licenses/nimra-reference.txt
+          test -s apps/web/dist/font-licenses/cmc7-visual-reference.txt
+          node scripts/verify-micr-assets.mjs android/app/src/main/assets/public/assets
           find apps/web/dist/assets -name '*.woff2' | grep .
 
       - name: Set preview version
         run: |
           sed -i 's/versionCode 1/versionCode ${{ github.run_number }}/' android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "1.3.0-preview"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "1.4.0-preview"/' android/app/build.gradle
 
       - name: Assemble debug APK
         working-directory: android
@@ -149,9 +152,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp release/app-debug.apk release/Photo-Edit-Fusion-1.3.0-preview.apk
+          cp release/app-debug.apk release/Photo-Edit-Fusion-1.4.0-preview.apk
           cd release
-          sha256sum Photo-Edit-Fusion-1.3.0-preview.apk > SHA256SUMS.txt
+          sha256sum Photo-Edit-Fusion-1.4.0-preview.apk > SHA256SUMS.txt
           cd ..
-          gh release create "typography-lab-${{ github.run_number }}" release/Photo-Edit-Fusion-1.3.0-preview.apk release/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Photo Edit Fusion 1.3.0 Preview" --notes "Typography Reconstruction Lab with 32 bundled families, OpenType glyph shaping, variable axes, kerning and ligatures, source perspective correction, curved lettering, gradient/image fills, emboss effects, vector tracing and SVG outline exports. Includes local English OCR, editable layers and scene matching. Includes undo and project recovery. Debug-signed preview; automated editor tests and emulator install/launch checked. Physical Samsung and real print proofing remain unverified. Font matches are approximations when the source face is absent; no forensic-undetectability guarantee."
-          gh release view "typography-lab-${{ github.run_number }}" --json url --jq .url
+          gh release create "microtext-micr-${{ github.run_number }}" release/Photo-Edit-Fusion-1.4.0-preview.apk release/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Photo Edit Fusion 1.4.0 Preview" --notes "Adds precise microtext point sizing, saved PPI, raster/vector proofing and fine-text export checks. Includes a local experimental optical MICR reader, licensed E-13B and CMC-7 visual reference sheets with fixed SPECIMEN marks, source-fingerprinted review reports, and a saved shortcut for your authorized check provider. Optical reads require manual review. CMC-7 reference is a visual imitation; neither reference is bank-certified. The app does not issue checks, validate bank accounts or send payment instructions. Debug-signed preview; automated editor/offline checks and emulator install/launch checked. Physical phone and print proofs remain unverified."
+          gh release view "microtext-micr-${{ github.run_number }}" --json url --jq .url

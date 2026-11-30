@@ -126,6 +126,8 @@ export interface Document {
   /** raster bitmap registry — base64 data URLs keyed by id */
   bitmaps: Record<string, string>;
   background: [number, number, number, number];
+  /** Print reference resolution; changing it does not resample pixels. */
+  printPpi?: number;
   /** User-supplied font files travel with editable projects for offline reopening. */
   fonts?: Record<string, FontAsset>;
   meta: {

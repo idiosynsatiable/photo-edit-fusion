@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MicrStudio } from './components/MicrStudio.js';
 import { Toolbar } from './components/Toolbar.js';
 import { ToolsRail } from './components/ToolsRail.js';
 import { LayersPanel, HistoryPanel } from './components/LayersPanel.js';
@@ -15,6 +16,7 @@ import { useKeyboardShortcuts } from './hooks/use-keyboard-shortcuts.js';
 import { useAutosave } from './hooks/use-autosave.js';
 import { importImages } from './lib/editor-files.js';
 export function App(): React.JSX.Element {
+  const [micrOpen, setMicrOpen] = useState(false);
   const [fontModalOpen, setFontModalOpen] = useState(false), [aiCutModalOpen, setAiCutModalOpen] = useState(false), [aiStudioOpen, setAiStudioOpen] = useState(false), [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [tab, setTab] = useState<'edit' | 'layers' | 'history'>('edit'), [inspectorOpen, setInspectorOpen] = useState(false);
   const tool = useEditorStore((s) => s.activeTool), notice = useEditorStore((s) => s.notice);
@@ -26,7 +28,7 @@ export function App(): React.JSX.Element {
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => useEditorStore.getState().setNotice(null), 9000); return () => clearTimeout(timer); }, [notice]);
   useEffect(() => { if (tool === 'font-extract') setFontModalOpen(true); if (tool === 'ai-cut') setAiCutModalOpen(true); }, [tool]);
   return <div className="editor-app">
-    <Toolbar />
+    <Toolbar onMicr={() => setMicrOpen(true)} />
     <div className="editor-body">
       <ToolsRail onEdit={(open = true) => { setTab('edit'); setInspectorOpen(open); }} />
       <CanvasStage />
@@ -40,6 +42,7 @@ export function App(): React.JSX.Element {
     {notice && <div className="notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => useEditorStore.getState().setNotice(null)}><Icon name="close" /></button></div>}
     <SystemDiagnostics open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
     {aiStudioOpen && <div className="modal-backdrop" onClick={() => setAiStudioOpen(false)}><section className="editor-modal ai-modal" role="dialog" aria-modal="true" aria-label="AI Studio" onClick={(e) => e.stopPropagation()}><header><h2>AI Studio</h2><button aria-label="Close AI Studio" onClick={() => setAiStudioOpen(false)}><Icon name="close" /></button></header><AiEditAssistant /></section></div>}
+    {micrOpen && <MicrStudio onClose={() => setMicrOpen(false)} />}
     <FontExtractModal open={fontModalOpen} onClose={() => { setFontModalOpen(false); const state = useEditorStore.getState(); if (state.activeTool === 'font-extract') state.setActiveTool('move'); }} />
     <AiCutModal open={aiCutModalOpen} onClose={() => { setAiCutModalOpen(false); useEditorStore.getState().setActiveTool('move'); }} />
   </div>;

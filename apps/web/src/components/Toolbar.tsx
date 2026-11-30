@@ -6,7 +6,7 @@ import { importImages } from '../lib/editor-files.js';
 import { ExportModal } from './ExportModal.js';
 import { Icon } from './Icon.js';
 
-export function Toolbar(): React.JSX.Element {
+export function Toolbar({ onMicr }: { onMicr: () => void }): React.JSX.Element {
   const imageRef = useRef<HTMLInputElement>(null), addRef = useRef<HTMLInputElement>(null), cameraRef = useRef<HTMLInputElement>(null), projectRef = useRef<HTMLInputElement>(null);
   const s = useEditorStore();
   const [exportOpen, setExportOpen] = useState(false);
@@ -28,6 +28,7 @@ export function Toolbar(): React.JSX.Element {
     <nav className="file-toolbar" aria-label="File and view controls"><div className="file-actions">
       <button onClick={() => { if (!canReplace()) return; const next = createDocument({ name: 'Untitled', width: 1600, height: 1000 }); next.background = [0, 0, 0, 0]; s.applyDoc(next); }}><Icon name="plus" />New Canvas</button>
       <button onClick={() => imageRef.current?.click()}><Icon name="image" />Open Image</button><button onClick={() => addRef.current?.click()}><Icon name="copy" />Add Images</button><button onClick={() => cameraRef.current?.click()}><Icon name="camera" />Take Photo</button>
+      <button onClick={onMicr}><Icon name="text" />MICR Workspace</button>
     </div><div className="undo-actions"><button aria-label="Undo" title="Undo (Ctrl+Z)" onClick={s.undo} disabled={!s.history.canUndo()}><Icon name="undo" /></button><button aria-label="Redo" title="Redo (Ctrl+Shift+Z)" onClick={s.redo} disabled={!s.history.canRedo()}><Icon name="redo" /></button></div>
     <div className="zoom-actions"><button aria-label="Zoom out" onClick={() => s.setZoom(s.zoom / 1.25)}><Icon name="minus" /></button><button onClick={s.fitCanvas} title="Fit canvas to workspace">Fit</button><span>{Math.round(s.zoom * 100)}%</span><button aria-label="Zoom in" onClick={() => s.setZoom(s.zoom * 1.25)}><Icon name="plus" /></button></div></nav>
     <input id="open-image-input" ref={imageRef} type="file" accept="image/*" hidden onChange={(e) => void pick(e, true)} />
