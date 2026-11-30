@@ -77,8 +77,7 @@ export function rectifyQuad(
   out.width = Math.max(1, Math.round(width));
   out.height = Math.max(1, Math.round(height));
   const ctx = out.getContext('2d')!,
-    h = quadHomography(quad),
-    n = 24;
+    h = quadHomography(quad);
   if (
     Math.abs(quad[0].x + quad[2].x - quad[1].x - quad[3].x) +
       Math.abs(quad[0].y + quad[2].y - quad[1].y - quad[3].y) <
@@ -96,34 +95,28 @@ export function rectifyQuad(
     ctx.drawImage(source, 0, 0);
     return out;
   }
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const uv = [
-        { x: x / n, y: y / n },
-        { x: (x + 1) / n, y: y / n },
-        { x: (x + 1) / n, y: (y + 1) / n },
-        { x: x / n, y: (y + 1) / n },
-      ];
-      const src = uv.map((p) => projectPoint(h, p)),
-        dst = uv.map((p) => ({ x: p.x * out.width, y: p.y * out.height }));
-      for (const ids of [
-        [0, 1, 2],
-        [0, 2, 3],
-      ]) {
-        const a = ids.map((i) => src[i]!),
-          b = ids.map((i) => dst[i]!),
-          m = triangleMatrix(a, b);
-        ctx.save();
-        ctx.beginPath();
-        ctx.moveTo(b[0]!.x, b[0]!.y);
-        ctx.lineTo(b[1]!.x, b[1]!.y);
-        ctx.lineTo(b[2]!.x, b[2]!.y);
-        ctx.closePath();
-        ctx.clip();
-        ctx.transform(m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!);
-        ctx.drawImage(source, 0, 0);
-        ctx.restore();
-      }
+  // Inverse-sample once per output pixel. Triangle clips leave antialiased grid
+  // seams in the reference, which can be mistaken for strokes during font fitting.
+  const pixels = source.getContext('2d', { willReadFrequently: true })!
+    .getImageData(0, 0, source.width, source.height).data;
+  const output = ctx.createImageData(out.width, out.height);
+  for (let y = 0; y < out.height; y++) for (let x = 0; x < out.width; x++) {
+    const p = projectPoint(h, { x: (x + 0.5) / out.width, y: (y + 0.5) / out.height });
+    const sx = Math.max(0, Math.min(source.width - 1, p.x - 0.5)),
+      sy = Math.max(0, Math.min(source.height - 1, p.y - 0.5)),
+      ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+    let alpha = 0, red = 0, green = 0, blue = 0;
+    for (let dy = 0; dy <= 1; dy++) for (let dx = 0; dx <= 1; dx++) {
+      const index = (Math.min(source.height - 1, iy + dy) * source.width + Math.min(source.width - 1, ix + dx)) * 4,
+        weight = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy), a = pixels[index + 3]! * weight;
+      alpha += a; red += pixels[index]! * a; green += pixels[index + 1]! * a; blue += pixels[index + 2]! * a;
     }
+    const i = (y * out.width + x) * 4;
+    output.data[i] = alpha ? red / alpha : 0;
+    output.data[i + 1] = alpha ? green / alpha : 0;
+    output.data[i + 2] = alpha ? blue / alpha : 0;
+    output.data[i + 3] = alpha;
+  }
+  ctx.putImageData(output, 0, 0);
   return out;
 }

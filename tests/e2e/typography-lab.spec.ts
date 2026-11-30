@@ -223,6 +223,14 @@ test('source perspective is straightened before matching and reapplied to editab
     );
     await page.mouse.up();
   }
+  const opacity = await page.getByLabel('Straightened lettering reference', { exact: true }).evaluate((c: HTMLCanvasElement) => {
+    const pixels = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let min = 255;
+    for (let y = 2; y < c.height - 2; y++) for (let x = 2; x < c.width - 2; x++)
+      min = Math.min(min, pixels[(y * c.width + x) * 4 + 3]!);
+    return min;
+  });
+  expect(opacity).toBe(255);
   await page.getByLabel('Recognized wording', { exact: true }).fill('OMEGA LAB');
   await page.getByRole('button', { name: 'Auto-match font & appearance', exact: true }).click();
   await expect(
