@@ -1,7 +1,7 @@
 import type { Document as EditorDocument, TextLayer, Quad } from '@pef/shared';
 import { projectPoint, quadHomography } from '@pef/canvas-engine';
 import { textLayout, glyphSvgPath } from './text-layout.js';
-import { triangleMatrix } from './projective-canvas.js';
+import { triangleMatrix, outsetTriangle } from './projective-canvas.js';
 import { ensureProjectFonts } from './typography.js';
 const xml = (s: string) =>
   s.replace(
@@ -108,7 +108,7 @@ export async function textSvg(doc: EditorDocument, layer: TextLayer): Promise<st
             d = ids.map((i) => dst[i]!),
             m = triangleMatrix(s, d),
             id = 'clip' + index++;
-          defs += `<clipPath id="${id}"><polygon points="${d.map((p) => p.x + ',' + p.y).join(' ')}"/></clipPath>`;
+          defs += `<clipPath id="${id}"><polygon points="${outsetTriangle(d).map((p) => p.x + ',' + p.y).join(' ')}"/></clipPath>`;
           output.push(
             `<g clip-path="url(#${id})"><use href="#art" transform="matrix(${m.join(' ')})"/></g>`,
           );

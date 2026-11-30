@@ -19,6 +19,20 @@ export function triangleMatrix(s: Vec2[], d: Vec2[]): number[] {
     e = (sx1 * dy2 - sx2 * dy1) / det;
   return [a, b, c, e, q0.x - a * p0.x - c * p0.y, q0.y - b * p0.x - e * p0.y];
 }
+/** Expand each clip edge by half a pixel, including long thin mesh triangles. */
+export function outsetTriangle(points: Vec2[], distance = 0.5): Vec2[] {
+  const orientation = Math.sign((points[1]!.x - points[0]!.x) * (points[2]!.y - points[0]!.y) -
+    (points[1]!.y - points[0]!.y) * (points[2]!.x - points[0]!.x));
+  const normals = points.map((p, i) => {
+    const q = points[(i + 1) % 3]!, dx = q.x - p.x, dy = q.y - p.y, length = Math.hypot(dx, dy) || 1;
+    return { x: orientation * dy / length, y: -orientation * dx / length };
+  });
+  return points.map((p, i) => {
+    const a = normals[(i + 2) % 3]!, b = normals[i]!,
+      scale = distance / Math.max(0.0001, 1 + a.x * b.x + a.y * b.y);
+    return { x: p.x + (a.x + b.x) * scale, y: p.y + (a.y + b.y) * scale };
+  });
+}
 /** Projective texture mapping with clipped affine triangles; no external WebGL dependency. */
 export function drawQuad(
   ctx: CanvasRenderingContext2D,
@@ -45,18 +59,12 @@ export function drawQuad(
       ]) {
         const s = ids.map((i) => source[i]!),
           d = ids.map((i) => dest[i]!),
-          m = triangleMatrix(s, d),
-          center = { x: (d[0]!.x + d[1]!.x + d[2]!.x) / 3, y: (d[0]!.y + d[1]!.y + d[2]!.y) / 3 };
+          m = triangleMatrix(s, d);
         ctx.save();
         ctx.beginPath();
-        d.forEach((p, i) => {
-          const dx = p.x - center.x,
-            dy = p.y - center.y,
-            len = Math.max(0.001, Math.hypot(dx, dy)),
-            px = p.x + (dx / len) * 0.35,
-            py = p.y + (dy / len) * 0.35;
-          if (!i) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
+        outsetTriangle(d).forEach((p, i) => {
+          if (!i) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
         });
         ctx.closePath();
         ctx.clip();
