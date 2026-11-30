@@ -23,6 +23,8 @@ export type ToolId =
   | 'ai-cut'
   | 'text'
   | 'font-extract'
+  | 'text-perspective'
+  | 'vector-edit'
   | 'crop'
   | 'adjust'
   | 'eraser';
@@ -246,7 +248,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   patchLayer: (id, patch) =>
     get().commit('Update layer', (d) => {
       const current = d.layers[id];
-      if (current?.type === 'text' && ['text', 'fontFamily', 'fontWeight', 'fontStyle', 'letterSpacingEm', 'lineHeight'].some((key) => key in patch)) {
+      if (current?.type === 'text' && ['text', 'fontFamily', 'fontWeight', 'fontStyle', 'letterSpacingEm', 'lineHeight', 'fontAxes', 'curve', 'kerning', 'ligatures', 'typographyVersion', 'align'].some((key) => key in patch)) {
         const updated = { ...current, ...patch } as TextLayer;
         patch = { ...patch, inkMetrics: measureInk(updated) } as typeof patch;
       }

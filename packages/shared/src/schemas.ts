@@ -3,6 +3,9 @@ import { BLEND_MODES } from './blend-modes.js';
 
 const Vec2Schema = z.object({ x: z.number().finite(), y: z.number().finite() });
 
+const WarpPointSchema=z.object({x:z.number().finite().min(0).max(1),y:z.number().finite().min(0).max(1)});
+const WarpSchema=z.tuple([WarpPointSchema,WarpPointSchema,WarpPointSchema,WarpPointSchema]).refine(q=>q.every((a,i)=>{const b=q[(i+1)%4]!,c=q[(i+2)%4]!;return (b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x)>1e-7;}),'Perspective corners must form a clockwise convex frame.');
+
 const TransformSchema = z.object({
   position: Vec2Schema,
   scale: Vec2Schema,
@@ -65,11 +68,20 @@ const TextLayerSchema = LayerCommonSchema.extend({
   inkMetrics: z.object({ width: z.number().finite().positive(), height: z.number().finite().positive(), left: z.number().finite(), ascent: z.number().finite() }).optional(),
   outline: z.object({ width: z.number().min(0).max(100), color: RGBASchema }).optional(),
   shadow: z.object({ blur: z.number().min(0).max(100), x: z.number().min(-500).max(500), y: z.number().min(-500).max(500), color: RGBASchema }).optional(),
+  typographyVersion: z.literal(2).optional(),
+  fontAxes: z.record(z.string().length(4), z.number().finite()).optional(),
+  kerning: z.enum(['normal', 'none']).optional(),
+  ligatures: z.boolean().optional(),
+  curve: z.number().finite().min(-160).max(160).optional(),
+  warp: WarpSchema.optional(),
+  fill: z.object({ kind: z.enum(['linear', 'image']), colorA: RGBASchema, colorB: RGBASchema, angle: z.number().finite(), bitmapId: z.string().optional() }).optional(),
+  emboss: z.object({ depth: z.number().min(0).max(20), strength: z.number().min(0).max(1), angle: z.number().finite() }).optional(),
 });
 
 const ShapeLayerSchema = LayerCommonSchema.extend({
   type: z.literal('shape'),
-  shape: z.enum(['rectangle', 'ellipse', 'polygon']),
+  shape: z.enum(['rectangle', 'ellipse', 'polygon', 'path']),
+  pathData: z.string().max(2_000_000).optional(),
   width: z.number().finite().positive(),
   height: z.number().finite().positive(),
   fill: RGBASchema,
@@ -100,7 +112,7 @@ export const DocumentSchema = z.object({
   layers: z.record(z.string(), LayerSchema),
   bitmaps: z.record(z.string(), z.string()),
   background: RGBASchema,
-  fonts: z.record(z.string(), z.object({ family: z.string().min(1), dataUrl: z.string().startsWith('data:'), weight: z.string(), style: z.enum(['normal', 'italic']) })).optional(),
+  fonts: z.record(z.string(), z.object({ family: z.string().min(1), dataUrl: z.string().startsWith('data:'), weight: z.string(), style: z.enum(['normal', 'italic']), originalName: z.string().optional(), source: z.string().optional(), license: z.string().optional(), axes: z.record(z.string(), z.object({ name: z.string(), min: z.number().finite(), default: z.number().finite(), max: z.number().finite() })).optional() })).optional(),
   meta: z.object({
     createdAt: z.string(),
     modifiedAt: z.string(),

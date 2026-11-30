@@ -1,0 +1,13 @@
+# Typography Reconstruction Lab · 1.3.0 preview
+
+The lab expands font fitting from 14 to 32 bundled Latin font families and reads real OpenType outlines, variation axes, character coverage, kerning and ligatures with Fontkit. Font files and licenses are bundled for offline Android use. Imported fonts carry their metadata and data with projects. Unsupported characters produce an explicit import instruction rather than matching a system fallback under the wrong name.
+
+Select a source lettering region, move its four numbered corners to straighten perspective, and correct the OCR wording. The lab fits the actual rendered outlines, refines weights and tracking, compares available width/optical-size axes, and adds editable text with the source perspective reapplied. The source arc control can be used when matching curved lettering. OCR baseline estimates can help deskew detected lines; difficult wording still needs correction.
+
+Editable typography controls include real font axes, font kerning and ligatures, signed arc baselines, perspective corners, solid/gradient/image fills, outlines, shadows and embossing. SVG export contains actual font outlines and self-contained effects; project files retain editable characters. Traced fallback artwork captures only visible letter contours, retains counters, supports node dragging, and exports SVG. It is artwork rather than a recovered font or inferred alphabet.
+
+Original source images remain intact. Font identification is approximate when the original face is absent, when text is small or decorated, or when geometry is ambiguous. Effect reconstruction is adjustable; gradients, image fills, outlines, shadows and embossing are controlled manually rather than claimed as perfectly inferred from arbitrary photographs. Character shaping is language-sensitive, but bundled OCR remains English and bundled font assets are Latin subsets. Broader scripts require suitable imported fonts and manually corrected wording.
+
+Compatibility: older projects remain readable; advanced fields are optional. New typography projects require this version to retain advanced effects. SVG outlines retain geometry but do not remain editable characters; use Save Project for that. Exported image fills remain embedded raster textures inside the SVG. Large effects/perspective layers use bounded intermediate raster buffers, while ordinary outlines/curves remain vector through drawing and SVG export.
+
+Validation covers geometry and letter-counter topology plus UI tests for real variable-font geometry, curved SVG exports, perspective reconstruction, vector node edits, unsupported glyph handling, embedded textures and narrow-phone layout. Physical Samsung testing and real print proofs remain unverified.
