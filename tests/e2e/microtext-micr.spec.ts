@@ -100,3 +100,19 @@ test('MICR workspace remains usable on a narrow phone', async ({ page }) => {
   await page.screenshot({ path: test.info().outputPath('micr-mobile.png') });
 });
 
+test('modal workflows isolate keyboard shortcuts from the editable document', async ({ page }) => {
+  await page.goto('/'); await page.getByRole('button', { name: 'Text (T)', exact: true }).click();
+  await page.getByLabel('Text', { exact: true }).fill('PRESERVE ORIGINAL PROJECT');
+  const before = await project(page);
+  await page.getByRole('button', { name: 'MICR Workspace', exact: true }).click();
+  await page.getByRole('tab', { name: 'Read scan', exact: true }).click();
+  for (const key of ['Delete', 't', 'Control+z', 'ArrowLeft', 'f']) await page.keyboard.press(key);
+  await expect(page.getByRole('dialog', { name: 'MICR workspace', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close MICR workspace' }).click();
+  expect(await project(page)).toEqual(before);
+  await page.getByRole('button', { name: 'Inspect microtext proof' }).click();
+  await page.getByRole('button', { name: 'Close microtext proof' }).focus();
+  await page.keyboard.press('Delete'); await page.keyboard.press('t');
+  await page.getByRole('button', { name: 'Close microtext proof' }).click();
+  expect(await project(page)).toEqual(before);
+});
