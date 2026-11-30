@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useEditorStore } from '../store/editor-store.js';
-import { hitTest, layerLocalSize } from '@pef/canvas-engine';
+import { hitTest, layerLocalSize, validQuad } from '@pef/canvas-engine';
 import { rasterizePolygon, magicWand } from '@pef/cut-tools';
 import { renderDocument, loadBitmaps } from '../lib/render.js';
 import { importImages } from '../lib/editor-files.js';
@@ -11,7 +11,7 @@ export function CanvasStage(): React.JSX.Element {
   const stageRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), overlayRef = useRef<HTMLCanvasElement>(null);
   const cache = useRef(new Map<string, HTMLImageElement>());
   const s = useEditorStore(), { doc, zoom, activeTool, selectedLayerId } = s;
-  const gesture = useRef<{ start: Vec2; layer?: Layer; resize?: boolean; points: Vec2[]; mask?: HTMLCanvasElement; last?: Vec2 } | null>(null);
+  const gesture = useRef<{ start: Vec2; layer?: Layer; resize?: boolean; node?: number; warpCorner?: number; points: Vec2[]; mask?: HTMLCanvasElement; last?: Vec2 } | null>(null);
   const pointers = useRef(new Map<number, Vec2>()), pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const [marquee, setMarquee] = useState<Vec2[]>([]), [draggingOver, setDraggingOver] = useState(false), [before, setBefore] = useState(false);
   const original = useRef(doc);
@@ -39,6 +39,11 @@ export function CanvasStage(): React.JSX.Element {
     ctx.strokeStyle = '#d7fa86'; ctx.lineWidth = 1.5 / zoom;
     if (marquee.length > 1) { ctx.beginPath(); ctx.moveTo(marquee[0]!.x, marquee[0]!.y); for (const p of marquee.slice(1)) ctx.lineTo(p.x, p.y); ctx.closePath(); ctx.stroke(); }
     const layer = selectedLayerId ? doc.layers[selectedLayerId] : null;
+    if (layer && !before && layer.visible && ['vector-edit', 'text-perspective'].includes(activeTool)) {
+      const {w,h}=layerLocalSize(layer),t=layer.transform;ctx.save();ctx.translate(t.position.x,t.position.y);ctx.rotate(t.rotation);ctx.scale(t.scale.x,t.scale.y);ctx.fillStyle='#d7fa86';ctx.strokeStyle='#111';const radius=4/zoom/Math.max(.01,Math.abs(t.scale.x));
+      const points=activeTool==='vector-edit'&&layer.type==='shape'?vectorNodes(layer.pathData??'').map(n=>({x:n.x,y:n.y})):layer.type==='text'?(layer.warp??[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]).map(p=>({x:p.x*w,y:p.y*h})):[];
+      for(const p of points){ctx.beginPath();ctx.arc(p.x-w*t.anchor.x,p.y-h*t.anchor.y,radius,0,Math.PI*2);ctx.fill();ctx.stroke();}ctx.restore();
+    }
     if (layer && !before && layer.visible && activeTool === 'move') {
       const { w, h } = layerLocalSize(layer), t = layer.transform;
       ctx.save(); ctx.translate(t.position.x, t.position.y); ctx.rotate(t.rotation); ctx.scale(t.scale.x, t.scale.y);
@@ -68,6 +73,12 @@ export function CanvasStage(): React.JSX.Element {
     e.currentTarget.setPointerCapture(e.pointerId); pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) { s.cancelGesture(); gesture.current = null; const pts = [...pointers.current.values()]; pinch.current = { distance: Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y), zoom }; return; }
     const p = point(e), selected = selectedLayerId ? doc.layers[selectedLayerId] : null;
+    if (activeTool==='vector-edit'||activeTool==='text-perspective') {
+      if(!selected||selected.locked)return;const q=local(p,selected),size=layerLocalSize(selected);let points:Vec2[]=[];
+      if(activeTool==='vector-edit'&&selected.type==='shape')points=vectorNodes(selected.pathData??'').map(n=>({x:n.x,y:n.y}));
+      if(activeTool==='text-perspective'&&selected.type==='text')points=(selected.warp??[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]).map(p=>({x:p.x*size.w,y:p.y*size.h}));
+      let best=14,index=-1;points.forEach((v,i)=>{const distance=Math.hypot((q.x-v.x)*selected.transform.scale.x,(q.y-v.y)*selected.transform.scale.y)*zoom;if(distance<best){best=distance;index=i;}});if(index<0)return;s.beginGesture();gesture.current={start:p,layer:selected,points:[],...(activeTool==='vector-edit'?{node:index}:{warpCorner:index})};return;
+    }
     if (activeTool === 'move') {
       let resizing = false;
       if (selected && !selected.locked) { const q = local(p, selected), size = layerLocalSize(selected); resizing = Math.hypot((q.x - size.w) * selected.transform.scale.x, (q.y - size.h) * selected.transform.scale.y) * zoom < 20; }
@@ -85,6 +96,12 @@ export function CanvasStage(): React.JSX.Element {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch.current && pointers.current.size > 1) { const pts = [...pointers.current.values()]; s.setZoom(pinch.current.zoom * Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) / Math.max(1, pinch.current.distance)); return; }
     const g = gesture.current; if (!g) return; const p = point(e);
+    if(g.layer&&g.node!==undefined&&g.layer.type==='shape'){
+      const q=local(p,g.layer),nodes=vectorNodes(g.layer.pathData??''),node=nodes[g.node];if(!node)return;const value=node.command+Math.max(0,Math.min(g.layer.width,q.x)).toFixed(3)+' '+Math.max(0,Math.min(g.layer.height,q.y)).toFixed(3),path=g.layer.pathData!;s.previewLayer(g.layer.id,{pathData:path.slice(0,node.start)+value+path.slice(node.end)} as Partial<Layer>);return;
+    }
+    if(g.layer&&g.warpCorner!==undefined&&g.layer.type==='text'){
+      const q=local(p,g.layer),size=layerLocalSize(g.layer),corners=(g.layer.warp??[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}]).map(v=>({...v})) as import('@pef/shared').Quad;corners[g.warpCorner]={x:Math.max(0,Math.min(1,q.x/size.w)),y:Math.max(0,Math.min(1,q.y/size.h))};if(validQuad(corners))s.previewLayer(g.layer.id,{warp:corners} as Partial<Layer>);return;
+    }
     if (activeTool === 'move' && g.layer) {
       const t = g.layer.transform;
       if (g.resize) { const a = Math.hypot(g.start.x - t.position.x, g.start.y - t.position.y), b = Math.hypot(p.x - t.position.x, p.y - t.position.y), k = Math.max(.02, b / Math.max(1, a)); s.previewLayer(g.layer.id, { transform: { ...t, scale: { x: t.scale.x * k, y: t.scale.y * k } } }); }
@@ -99,6 +116,7 @@ export function CanvasStage(): React.JSX.Element {
     const g = gesture.current; gesture.current = null; setMarquee([]);
     if (!g) return;
     if (cancel) { s.cancelGesture(); const ctx = canvasRef.current?.getContext('2d'); if (ctx) renderDocument({ doc, ctx, bitmapCache: cache.current }); return; }
+    if(g.node!==undefined||g.warpCorner!==undefined){s.endGesture(g.node!==undefined?'Move vector node':'Change text perspective');return;}
     if (activeTool === 'move') s.endGesture(g.resize ? 'Resize layer' : 'Move layer');
     else if (activeTool === 'crop' && g.points.length > 1) { const end = g.points[1]!, x = Math.round(Math.max(0, Math.min(g.start.x, end.x))), y = Math.round(Math.max(0, Math.min(g.start.y, end.y))), w = Math.round(Math.min(doc.width, Math.max(g.start.x, end.x)) - x), h = Math.round(Math.min(doc.height, Math.max(g.start.y, end.y)) - y); if (w > 2 && h > 2) s.cropCanvas(x, y, w, h); }
     else if (activeTool === 'eraser' && g.layer && g.mask) { s.cancelGesture(); saveMask(g.layer, g.mask, s.restoreMask ? 'Restore mask brush' : 'Erase mask'); }
@@ -129,3 +147,5 @@ export function CanvasStage(): React.JSX.Element {
     <div className="canvas-caption"><span>{doc.width} × {doc.height}</span><span>{doc.background[3] === 0 ? 'Transparent' : 'Color background'}</span>{doc.layerOrder.length > 0 && <button onPointerDown={() => setBefore(true)} onPointerUp={() => setBefore(false)} onPointerLeave={() => setBefore(false)} onKeyDown={(e) => { if (e.key === ' ') setBefore(true); }} onKeyUp={() => setBefore(false)}>Hold to compare</button>}</div>
   </main>;
 }
+
+function vectorNodes(path:string):Array<{command:string;x:number;y:number;start:number;end:number}>{return [...path.matchAll(/([ML])\s*(-?(?:\d+\.?\d*|\.\d+))[\s,]+(-?(?:\d+\.?\d*|\.\d+))/g)].map(m=>({command:m[1]!,x:Number(m[2]),y:Number(m[3]),start:m.index!,end:m.index!+m[0].length}));}

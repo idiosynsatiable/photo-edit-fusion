@@ -1,8 +1,9 @@
 import type { TextLayer } from '@pef/shared';
 import type { FontCandidate } from './font-catalog.js';
 import { measureInk, paintText } from './typography.js';
+import { fontFor } from './font-engine.js';
 export interface InkSample { mask: Uint8ClampedArray; width: number; height: number; x: number; y: number; color: [number, number, number, number]; contrast: number }
-export interface VisualMatch { family: string; weight: number; style: 'normal' | 'italic'; tracking: number; score: number; size: number; scaleX: number; metrics: NonNullable<TextLayer['inkMetrics']> }
+export interface VisualMatch { family: string; weight: number; style: 'normal' | 'italic'; tracking: number; score: number; size: number; scaleX: number; metrics: NonNullable<TextLayer['inkMetrics']>; axes?: Record<string, number>; curve?: number }
 const luma = (r: number, g: number, b: number) => .2126 * r + .7152 * g + .0722 * b;
 const median = (a: number[]) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)] ?? 0;
 /** Otsu segmentation with border-derived polarity and transparent-background support. */
@@ -50,13 +51,15 @@ function normalize(mask: Uint8ClampedArray, width: number, height: number, w: nu
   return out;
 }
 /** Pixel comparison against actual rendered glyphs; score is not an identity probability. */
-export async function fitVisualFont(sample: InkSample, text: string, fonts: FontCandidate[], signal: AbortSignal, progress: (fraction: number) => void): Promise<VisualMatch[]> {
+export async function fitVisualFont(sample: InkSample, text: string, fonts: FontCandidate[], signal: AbortSignal, progress: (fraction: number) => void, curve=0): Promise<VisualMatch[]> {
   if (!text.trim() || text.includes('\n')) throw new Error('Fit one line at a time. Correct its wording first.');
+  if (text.length > 250) throw new Error('Select a shorter sample, up to 250 characters.');
+  if (!fonts.length) throw new Error('No loaded font contains all these characters. Import a font with the required glyphs.');
   const h = 44, w = Math.min(900, Math.max(20, Math.round(sample.width / sample.height * h))), target = normalize(sample.mask, sample.width, sample.height, w, h);
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true }); if (!ctx) throw new Error('Font matching unavailable.');
-  function candidate(family: string, weight: number, style: 'normal' | 'italic', tracking: number): VisualMatch {
-    const layer = { text, fontFamily: family, fontWeight: weight, fontStyle: style, fontSizePx: 100, letterSpacingEm: tracking, lineHeight: 1.2, align: 'left', color: [0,0,0,1], transform: { anchor: { x: 0, y: 0 } } } as TextLayer;
+  function candidate(family: string, weight: number, style: 'normal' | 'italic', tracking: number, axes?: Record<string, number>): VisualMatch {
+    const layer = { text, fontFamily: family, fontWeight: weight, fontStyle: style, fontSizePx: 100, letterSpacingEm: tracking, lineHeight: 1.2, align: 'left', color: [0,0,0,1], transform: { anchor: { x: 0, y: 0 } }, typographyVersion: 2, fontAxes: axes, curve } as TextLayer;
     const metrics = measureInk(layer)!; layer.inkMetrics = metrics;
     ctx!.setTransform(1,0,0,1,0,0); ctx!.clearRect(0,0,w,h); ctx!.save(); ctx!.scale(w / (metrics.width * 100), h / (metrics.height * 100)); paintText(ctx!, layer); ctx!.restore();
     const pixels = ctx!.getImageData(0,0,w,h).data, mask = new Uint8ClampedArray(w * h);
@@ -64,7 +67,7 @@ export async function fitVisualFont(sample: InkSample, text: string, fonts: Font
     const rendered = normalize(mask,w,h,w,h); let diff = 0, mass = 0;
     for (let i = 0; i < target.length; i++) { diff += Math.abs(target[i]! - rendered[i]!); mass += target[i]! + rendered[i]!; }
     const ratio = (metrics.width / metrics.height) / (sample.width / sample.height), score = Math.max(0, 1 - diff / Math.max(1,mass) - .08 * Math.abs(Math.log(ratio))), size = sample.height / metrics.height;
-    return { family, weight, style, tracking, score, metrics, size, scaleX: sample.width / (metrics.width * size) };
+    return { family, weight, style, tracking, score, metrics, size, scaleX: sample.width / (metrics.width * size), axes, curve };
   }
   const all: VisualMatch[] = []; let count = 0;
   const total = fonts.reduce((n,font) => n + font.weights.length * font.styles.length,0);
@@ -77,6 +80,9 @@ export async function fitVisualFont(sample: InkSample, text: string, fonts: Font
   for (let i = 0; i < shortlist.length; i++) {
     const c = shortlist[i]!;
     for (const tracking of [-.06,-.04,-.02,.02,.04,.06,.08,.12]) { if (signal.aborted) throw new DOMException('Cancelled','AbortError'); all.push(candidate(c.family,c.weight,c.style,tracking)); }
+    const axes=fontFor({fontFamily:c.family,fontWeight:c.weight,fontStyle:c.style})?.variationAxes??{};
+    if(axes.wght)for(const weight of [c.weight-50,c.weight-25,c.weight+25,c.weight+50])if(weight>=Math.max(100,axes.wght.min)&&weight<=Math.min(900,axes.wght.max))all.push(candidate(c.family,weight,c.style,c.tracking));
+    for(const tag of ['wdth','opsz'])if(axes[tag])for(const value of [axes[tag]!.min,axes[tag]!.default,axes[tag]!.max]){if(signal.aborted)throw new DOMException('Cancelled','AbortError');all.push(candidate(c.family,c.weight,c.style,c.tracking,{[tag]:value}));}
     progress(.8 + .2 * (i + 1) / shortlist.length); await new Promise((resolve) => setTimeout(resolve,0));
   }
   const distinct = new Set<string>();

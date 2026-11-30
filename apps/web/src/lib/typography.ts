@@ -1,10 +1,15 @@
 import type { Document as EditorDocument, TextLayer } from '@pef/shared';
+import { prepareFont, prepareCustomFonts, fontSupports } from './font-engine.js';
+import { textLayout } from './text-layout.js';
+import { paintAdvancedText } from './text-painter.js';
 import { FONT_CATALOG, type FontCandidate } from './font-catalog.js';
 export function fontString(layer: Pick<TextLayer, 'fontStyle' | 'fontWeight' | 'fontSizePx' | 'fontFamily'>): string {
   const family = layer.fontFamily.includes(',') || layer.fontFamily.includes('"') ? layer.fontFamily : '"' + layer.fontFamily + '"';
   return layer.fontStyle + ' ' + layer.fontWeight + ' ' + layer.fontSizePx + 'px ' + family;
 }
-export function measureInk(layer: Pick<TextLayer, 'text' | 'fontFamily' | 'fontWeight' | 'fontStyle' | 'letterSpacingEm' | 'lineHeight'>): TextLayer['inkMetrics'] {
+export function measureInk(layer: Pick<TextLayer, 'text' | 'fontFamily' | 'fontWeight' | 'fontStyle' | 'letterSpacingEm' | 'lineHeight' | 'fontAxes' | 'typographyVersion' | 'curve' | 'align' | 'kerning' | 'ligatures'>): TextLayer['inkMetrics'] {
+  const shaped = textLayout(layer as TextLayer);
+  if (shaped) return { width:shaped.width/100,height:shaped.height/100,left:shaped.left/100,ascent:shaped.ascent/100 };
   const ctx = document.createElement('canvas').getContext('2d'); if (!ctx) return undefined;
   ctx.font = fontString({ ...layer, fontSizePx: 100 });
   const lines = layer.text.split('\n');
@@ -19,21 +24,25 @@ export function measureInk(layer: Pick<TextLayer, 'text' | 'fontFamily' | 'fontW
 }
 const loaded = new Map<string, Promise<void>>();
 export async function ensureProjectFonts(doc: EditorDocument): Promise<void> {
+  await prepareCustomFonts(doc);
   for (const [id, asset] of Object.entries(doc.fonts ?? {})) {
     const key = id + asset.dataUrl;
     if (!loaded.has(key)) loaded.set(key, (async () => { const face = new FontFace(asset.family, 'url("' + asset.dataUrl + '")', { weight: asset.weight, style: asset.style }); await face.load(); document.fonts.add(face); })().catch((error) => { loaded.delete(key); throw error; }));
     await loaded.get(key);
   }
+  await Promise.all(Object.values(doc.layers).filter((l):l is TextLayer=>l.type==='text'&&l.typographyVersion===2).map(l=>prepareFont(l.fontFamily,l.fontStyle,l.fontWeight,doc)));
   await Promise.all(Object.values(doc.layers).filter((l): l is TextLayer => l.type === 'text').map((l) => document.fonts.load(fontString(l), l.text || 'Sample')));
 }
-export async function matchingCandidates(doc: EditorDocument): Promise<FontCandidate[]> {
+export async function matchingCandidates(doc: EditorDocument, text=''): Promise<FontCandidate[]> {
   await ensureProjectFonts(doc);
   const fonts: FontCandidate[] = [...FONT_CATALOG];
   for (const asset of Object.values(doc.fonts ?? {})) if (!fonts.some((font) => font.family === asset.family)) fonts.push({ family: asset.family, weights: asset.weight.includes(' ') ? [300,400,500,600,700,800] : [Number(asset.weight) || 400], styles: [asset.style] });
   await Promise.all(fonts.flatMap((font) => font.styles.map((style) => document.fonts.load(style + ' 400 64px "' + font.family + '"', 'Hamburgefonts 123'))));
-  return fonts;
+  await Promise.all(fonts.flatMap(font=>font.styles.flatMap(style=>font.weights.map(weight=>prepareFont(font.family,style,weight,doc)))));
+  return text ? fonts.filter(font=>fontSupports(font.family,text)) : fonts;
 }
-export function paintText(ctx: CanvasRenderingContext2D, layer: TextLayer): void {
+export function paintText(ctx: CanvasRenderingContext2D, layer: TextLayer, bitmaps?:Map<string,HTMLImageElement|HTMLCanvasElement>): void {
+  const shaped=textLayout(layer);if(shaped){paintAdvancedText(ctx,layer,shaped,bitmaps);return;}
   ctx.font = fontString(layer); ctx.textAlign = 'left';
   const lines = layer.text.split('\n'), m = layer.inkMetrics;
   const w = m ? m.width * layer.fontSizePx : Math.max(1, ...lines.map((line) => line.length)) * layer.fontSizePx * .55;

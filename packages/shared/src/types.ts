@@ -7,6 +7,15 @@ export interface Vec2 {
   y: number;
 }
 
+/** Clockwise corners: top-left, top-right, bottom-right, bottom-left. */
+export type Quad = [Vec2, Vec2, Vec2, Vec2];
+export interface FontAxis { name: string; min: number; default: number; max: number }
+export interface FontAsset {
+  family: string; dataUrl: string; weight: string; style: 'normal' | 'italic';
+  originalName?: string; source?: string; license?: string;
+  axes?: Record<string, FontAxis>;
+}
+
 export interface Transform {
   /** position of layer origin in document space, in pixels */
   position: Vec2;
@@ -69,11 +78,23 @@ export interface TextLayer extends LayerCommon {
   inkMetrics?: { width: number; height: number; left: number; ascent: number };
   outline?: { width: number; color: [number, number, number, number] };
   shadow?: { blur: number; x: number; y: number; color: [number, number, number, number] };
+  typographyVersion?: 2;
+  fontAxes?: Record<string, number>;
+  kerning?: 'normal' | 'none';
+  ligatures?: boolean;
+  /** Signed arc angle in degrees. */
+  curve?: number;
+  /** Perspective corners normalized to the unwarped layout box. */
+  warp?: Quad;
+  fill?: { kind: 'linear' | 'image'; colorA: [number, number, number, number]; colorB: [number, number, number, number]; angle: number; bitmapId?: string };
+  emboss?: { depth: number; strength: number; angle: number };
 }
 
 export interface ShapeLayer extends LayerCommon {
   type: 'shape';
-  shape: 'rectangle' | 'ellipse' | 'polygon';
+  shape: 'rectangle' | 'ellipse' | 'polygon' | 'path';
+  /** Closed vector contours; even-odd fill preserves letter counters. */
+  pathData?: string;
   width: number;
   height: number;
   fill: [number, number, number, number];
@@ -106,7 +127,7 @@ export interface Document {
   bitmaps: Record<string, string>;
   background: [number, number, number, number];
   /** User-supplied font files travel with editable projects for offline reopening. */
-  fonts?: Record<string, { family: string; dataUrl: string; weight: string; style: 'normal' | 'italic' }>;
+  fonts?: Record<string, FontAsset>;
   meta: {
     createdAt: string;
     modifiedAt: string;

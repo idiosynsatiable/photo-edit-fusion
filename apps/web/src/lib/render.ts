@@ -52,7 +52,7 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, bitmaps: Map<str
       drawImageLayer(ctx, layer, bitmaps);
       break;
     case 'text':
-      drawTextLayer(ctx, layer);
+      drawTextLayer(ctx, layer, bitmaps);
       break;
     case 'shape':
       drawShapeLayer(ctx, layer);
@@ -106,7 +106,7 @@ function drawImageLayer(ctx: CanvasRenderingContext2D, layer: ImageLayer, bitmap
   ctx.drawImage(masked, x, y, w, h);
 }
 
-function drawTextLayer(ctx: CanvasRenderingContext2D, layer: TextLayer): void { paintText(ctx, layer); }
+function drawTextLayer(ctx: CanvasRenderingContext2D, layer: TextLayer, bitmaps: Map<string, HTMLImageElement | HTMLCanvasElement>): void { paintText(ctx, layer, bitmaps); }
 
 function drawShapeLayer(ctx: CanvasRenderingContext2D, layer: ShapeLayer): void {
   const w = layer.width;
@@ -122,6 +122,9 @@ function drawShapeLayer(ctx: CanvasRenderingContext2D, layer: ShapeLayer): void 
 
   ctx.beginPath();
   switch (layer.shape) {
+    case 'path': {
+      ctx.translate(-w * ax, -h * ay); const path = new Path2D(layer.pathData ?? ''); ctx.fill(path, 'evenodd'); if (layer.strokeWidth > 0) ctx.stroke(path); return;
+    }
     case 'rectangle':
       roundRect(ctx, -w * ax, -h * ay, w, h, layer.cornerRadius);
       break;
@@ -165,6 +168,7 @@ export async function loadBitmaps(doc: Document, cache: Map<string, HTMLImageEle
   const used = new Set<string>();
   for (const layer of Object.values(doc.layers)) {
     if (layer.type === 'image') used.add(layer.bitmapId);
+    if (layer.type === 'text' && layer.fill?.bitmapId) used.add(layer.fill.bitmapId);
     if (layer.maskBitmapId) used.add(layer.maskBitmapId);
   }
   for (const id of cache.keys()) if (!used.has(id)) cache.delete(id);
