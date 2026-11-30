@@ -2,7 +2,7 @@ import type { TextLayer } from '@pef/shared';
 import type { FontCandidate } from './font-catalog.js';
 import { measureInk, paintText } from './typography.js';
 import { fontFor } from './font-engine.js';
-export interface InkSample { mask: Uint8ClampedArray; width: number; height: number; x: number; y: number; color: [number, number, number, number]; contrast: number }
+export interface InkSample { mask: Uint8ClampedArray; coverage?: Uint8ClampedArray; width: number; height: number; x: number; y: number; color: [number, number, number, number]; contrast: number }
 export interface VisualMatch { family: string; weight: number; style: 'normal' | 'italic'; tracking: number; score: number; size: number; scaleX: number; metrics: NonNullable<TextLayer['inkMetrics']>; axes?: Record<string, number>; curve?: number }
 const luma = (r: number, g: number, b: number) => .2126 * r + .7152 * g + .0722 * b;
 const median = (a: number[]) => a.sort((x, y) => x - y)[Math.floor(a.length / 2)] ?? 0;
@@ -34,9 +34,15 @@ export function sampleInk(image: ImageData): InkSample {
     }
   }
   if (maxX < minX || maxY < minY || colors[0]!.length < 4) throw new Error('No clear lettering found. Select one straight line with some background around it.');
-  const w = maxX - minX + 1, h = maxY - minY + 1, mask = new Uint8ClampedArray(w * h);
+  const w = maxX - minX + 1, h = maxY - minY + 1, mask = new Uint8ClampedArray(w * h), coverage = new Uint8ClampedArray(w * h), foreground = median(levels);
   for (let y = 0; y < h; y++) mask.set(full.subarray((minY + y) * width + minX, (minY + y) * width + minX + w), y * w);
-  return { mask, width: w, height: h, x: minX, y: minY, color: [median(colors[0]!) / 255, median(colors[1]!) / 255, median(colors[2]!) / 255, 1], contrast: alphaOnly ? 255 : Math.abs(bg - median(levels)) };
+  // Preserve edge coverage for fitting. A binary threshold can make the same weight look
+  // lighter or heavier merely because the crop contains a different amount of background.
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = ((minY + y) * width + minX + x) * 4, v = luma(data[i]!, data[i + 1]!, data[i + 2]!);
+    coverage[y * w + x] = alphaOnly ? data[i + 3]! : Math.max(0, Math.min(255, 255 * (v - bg) / (foreground - bg || 1))) * data[i + 3]! / 255;
+  }
+  return { mask, coverage, width: w, height: h, x: minX, y: minY, color: [median(colors[0]!) / 255, median(colors[1]!) / 255, median(colors[2]!) / 255, 1], contrast: alphaOnly ? 255 : Math.abs(bg - foreground) };
 }
 function normalize(mask: Uint8ClampedArray, width: number, height: number, w: number, h: number): Float32Array {
   const out = new Float32Array(w * h);
@@ -55,7 +61,7 @@ export async function fitVisualFont(sample: InkSample, text: string, fonts: Font
   if (!text.trim() || text.includes('\n')) throw new Error('Fit one line at a time. Correct its wording first.');
   if (text.length > 250) throw new Error('Select a shorter sample, up to 250 characters.');
   if (!fonts.length) throw new Error('No loaded font contains all these characters. Import a font with the required glyphs.');
-  const h = 44, w = Math.min(900, Math.max(20, Math.round(sample.width / sample.height * h))), target = normalize(sample.mask, sample.width, sample.height, w, h);
+  const h = Math.max(24, Math.min(96, sample.height)), w = Math.min(1200, Math.max(20, Math.round(sample.width / sample.height * h))), target = normalize(sample.coverage ?? sample.mask, sample.width, sample.height, w, h);
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d', { willReadFrequently: true }); if (!ctx) throw new Error('Font matching unavailable.');
   function candidate(family: string, weight: number, style: 'normal' | 'italic', tracking: number, axes?: Record<string, number>): VisualMatch {
@@ -63,7 +69,7 @@ export async function fitVisualFont(sample: InkSample, text: string, fonts: Font
     const metrics = measureInk(layer)!; layer.inkMetrics = metrics;
     ctx!.setTransform(1,0,0,1,0,0); ctx!.clearRect(0,0,w,h); ctx!.save(); ctx!.scale(w / (metrics.width * 100), h / (metrics.height * 100)); paintText(ctx!, layer); ctx!.restore();
     const pixels = ctx!.getImageData(0,0,w,h).data, mask = new Uint8ClampedArray(w * h);
-    for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3]! > 100 ? 255 : 0;
+    for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3]!;
     const rendered = normalize(mask,w,h,w,h); let diff = 0, mass = 0;
     for (let i = 0; i < target.length; i++) { diff += Math.abs(target[i]! - rendered[i]!); mass += target[i]! + rendered[i]!; }
     const ratio = (metrics.width / metrics.height) / (sample.width / sample.height), score = Math.max(0, 1 - diff / Math.max(1,mass) - .08 * Math.abs(Math.log(ratio))), size = sample.height / metrics.height;

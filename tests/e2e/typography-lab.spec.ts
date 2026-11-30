@@ -30,6 +30,7 @@ async function poster(page: Page): Promise<void> {
       mimeType: 'image/png',
       buffer: Buffer.from(data, 'base64'),
     });
+  await page.getByRole('tab', { name: 'Edit', exact: true }).click();
   await expect(page.getByText('Image properties', { exact: true })).toBeVisible();
 }
 async function selectLettering(page: Page): Promise<void> {
@@ -80,10 +81,21 @@ test('font axes change actual geometry and curved lettering exports as vector pa
     const i = new Image();
     i.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
     await i.decode();
-    return { w: i.naturalWidth, h: i.naturalHeight };
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d')!; x.drawImage(i, 0, 0);
+    const pixels = x.getImageData(0, 0, c.width, c.height).data;
+    let ink = 0, lime = 0, cyan = 0;
+    for (let p = 0; p < pixels.length; p += 4) if (pixels[p + 3]! > 200) {
+      ink++; if (pixels[p]! > pixels[p + 2]! + 30) lime++;
+      if (pixels[p + 2]! > pixels[p]! + 30) cyan++;
+    }
+    return { w: i.naturalWidth, h: i.naturalHeight, ink, lime, cyan };
   }, svg);
   expect(decoded.w).toBeGreaterThan(300);
   expect(decoded.h).toBeGreaterThan(100);
+  expect(decoded.ink).toBeGreaterThan(1000);
+  expect(decoded.lime).toBeGreaterThan(100);
+  expect(decoded.cyan).toBeGreaterThan(100);
   const saved = await project(page),
     text = saved.document.layers[saved.document.layerOrder[0]];
   expect(text.curve).toBe(100);
@@ -155,7 +167,7 @@ test('perspective corners are editable and undoable without flattening the text'
   await page.mouse.down();
   await page.mouse.move(x + width * 0.2 * scale, y + height * 0.1 * scale, { steps: 6 });
   await page.mouse.up();
-  expect((await project(page)).document.layers[layer.id].warp[0].x).toBeGreaterThan(0.1);
+  expect((await project(page)).document.layers[layer.id].warp[0].x).toBeGreaterThan(l.warp[0].x + 0.1);
 });
 test('source perspective is straightened before matching and reapplied to editable text', async ({
   page,

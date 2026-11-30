@@ -2,6 +2,7 @@ import type { TextLayer } from '@pef/shared';
 import { variedFont, fontRevision } from './font-engine.js';
 export interface LayoutGlyph {
   d: string;
+  commands: Array<{ command: string; args: number[] }>;
   matrix: [number, number, number, number, number, number];
 }
 export interface TextLayout {
@@ -34,15 +35,13 @@ export function textLayout(layer: TextLayer): TextLayout | undefined {
   if (cache.has(key)) return cache.get(key);
   const scale = 100 / font.unitsPerEm,
     tracking = layer.letterSpacingEm * 100;
-  const runs = layer.text
-    .split('\n')
-    .map((line) =>
-      font.layout(line, {
-        kern: layer.kerning !== 'none',
-        liga: layer.ligatures !== false && tracking === 0,
-        clig: layer.ligatures !== false && tracking === 0,
-      }),
-    );
+  const runs = layer.text.split('\n').map((line) =>
+    font.layout(line, {
+      kern: layer.kerning !== 'none',
+      liga: layer.ligatures !== false && tracking === 0,
+      clig: layer.ligatures !== false && tracking === 0,
+    }),
+  );
   const widths = runs.map(
       (run) =>
         run.positions.reduce((s, p) => s + p.xAdvance * scale, 0) +
@@ -89,7 +88,7 @@ export function textLayout(layer: TextLayer): TextLayout | undefined {
       ];
       const d = glyph.path.toSVG();
       if (d) {
-        glyphs.push({ d, matrix });
+        glyphs.push({ d, matrix, commands: glyph.path.commands });
         for (const [x, y] of [
           [glyph.bbox.minX, glyph.bbox.minY],
           [glyph.bbox.maxX, glyph.bbox.minY],
@@ -128,19 +127,43 @@ export function textLayout(layer: TextLayer): TextLayout | undefined {
   cache.set(key, result);
   return result;
 }
+const combinedPaths = new WeakMap<TextLayout, Path2D>();
 export function drawLayout(
   ctx: CanvasRenderingContext2D,
   layout: TextLayout,
   mode: 'fill' | 'stroke',
 ): void {
-  const lineWidth = ctx.lineWidth;
-  for (const glyph of layout.glyphs) {
-    ctx.save();
-    ctx.transform(...glyph.matrix);
-    if (mode === 'stroke') {
-      ctx.lineWidth = lineWidth / Math.max(0.00001, Math.hypot(glyph.matrix[0], glyph.matrix[1]));
-      ctx.stroke(new Path2D(glyph.d));
-    } else ctx.fill(new Path2D(glyph.d));
-    ctx.restore();
+  let path = combinedPaths.get(layout);
+  if (!path) {
+    path = new Path2D();
+    for (const glyph of layout.glyphs)
+      path.addPath(new Path2D(glyph.d), new DOMMatrix(glyph.matrix));
+    combinedPaths.set(layout, path);
   }
+  if (mode === 'stroke') ctx.stroke(path);
+  else ctx.fill(path);
+}
+/** Flatten affine glyph transforms for SVG so gradient space and stroke widths remain consistent. */
+export function glyphSvgPath(glyph: LayoutGlyph): string {
+  const tags: Record<string, string> = {
+    moveTo: 'M',
+    lineTo: 'L',
+    quadraticCurveTo: 'Q',
+    bezierCurveTo: 'C',
+    closePath: 'Z',
+  };
+  return glyph.commands
+    .map((command) => {
+      const tag = tags[command.command];
+      if (!tag) throw new Error('Unsupported outline command.');
+      const values: number[] = [];
+      for (let i = 0; i < command.args.length; i += 2) {
+        const x = command.args[i]!,
+          y = command.args[i + 1]!,
+          m = glyph.matrix;
+        values.push(m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+      }
+      return tag + values.map((n) => Number(n.toFixed(5))).join(' ');
+    })
+    .join(' ');
 }

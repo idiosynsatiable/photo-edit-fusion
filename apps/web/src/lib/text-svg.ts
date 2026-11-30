@@ -1,6 +1,6 @@
 import type { Document as EditorDocument, TextLayer, Quad } from '@pef/shared';
 import { projectPoint, quadHomography } from '@pef/canvas-engine';
-import { textLayout } from './text-layout.js';
+import { textLayout, glyphSvgPath } from './text-layout.js';
 import { triangleMatrix } from './projective-canvas.js';
 import { ensureProjectFonts } from './typography.js';
 const xml = (s: string) =>
@@ -28,9 +28,7 @@ export async function textSvg(doc: EditorDocument, layer: TextLayer): Promise<st
     ),
     pw = w + pad * 2,
     ph = h + pad * 2;
-  const paths = layout.glyphs
-    .map((g) => `<path d="${xml(g.d)}" transform="matrix(${g.matrix.join(' ')})"/>`)
-    .join('');
+  const paths = layout.glyphs.map((g) => `<path d="${xml(glyphSvgPath(g))}"/>`).join('');
   let fill = css(v.color),
     defs = '';
   if (v.fill?.kind === 'linear') {

@@ -40,7 +40,7 @@ export function App(): React.JSX.Element {
     {notice && <div className="notice" role="status"><span>{notice}</span><button aria-label="Dismiss message" onClick={() => useEditorStore.getState().setNotice(null)}><Icon name="close" /></button></div>}
     <SystemDiagnostics open={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
     {aiStudioOpen && <div className="modal-backdrop" onClick={() => setAiStudioOpen(false)}><section className="editor-modal ai-modal" role="dialog" aria-modal="true" aria-label="AI Studio" onClick={(e) => e.stopPropagation()}><header><h2>AI Studio</h2><button aria-label="Close AI Studio" onClick={() => setAiStudioOpen(false)}><Icon name="close" /></button></header><AiEditAssistant /></section></div>}
-    <FontExtractModal open={fontModalOpen} onClose={() => { setFontModalOpen(false); useEditorStore.getState().setActiveTool('move'); }} />
+    <FontExtractModal open={fontModalOpen} onClose={() => { setFontModalOpen(false); const state = useEditorStore.getState(); if (state.activeTool === 'font-extract') state.setActiveTool('move'); }} />
     <AiCutModal open={aiCutModalOpen} onClose={() => { setAiCutModalOpen(false); useEditorStore.getState().setActiveTool('move'); }} />
   </div>;
 }
