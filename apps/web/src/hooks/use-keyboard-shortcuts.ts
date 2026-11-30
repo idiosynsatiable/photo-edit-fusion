@@ -8,6 +8,8 @@ import { useEditorStore } from '../store/editor-store.js';
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
+      // Dialog workflows own the keyboard; shortcuts must not mutate the canvas behind them.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
       const mod = e.ctrlKey || e.metaKey;

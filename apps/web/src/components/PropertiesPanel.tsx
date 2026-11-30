@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BLEND_MODES, type BlendMode, type ImageAdjustments, type Layer } from '@pef/shared';
 import { layerLocalSize } from '@pef/canvas-engine';
 import { useEditorStore } from '../store/editor-store.js';
+import { MicrotextControls } from './MicrotextControls.js';
 import { TypographyControls } from './TypographyControls.js';
 import { traceSvg } from '../lib/vector-trace.js';
 import { downloadBlob } from '../lib/file-utils.js';
@@ -52,8 +53,9 @@ export function PropertiesPanel({ onCut }: { onCut: () => void }): React.JSX.Ele
       {layer.type === 'text' && <>
         <Field label="Text"><textarea rows={3} value={layer.text} onChange={(e) => patch({ text: e.target.value } as Partial<Layer>)} /></Field>
         <TypographyControls layer={layer} />
-        <div className="field-grid"><Field label="Font size"><input type="number" min={4} max={1000} value={layer.fontSizePx} onChange={(e) => patch({ fontSizePx: Math.max(4, Number(e.target.value)) } as Partial<Layer>)} /></Field><Field label="Text color"><input type="color" value={toHex(layer.color)} onChange={(e) => patch({ color: rgba(e.target.value) } as Partial<Layer>)} /></Field></div>
+        <div className="field-grid"><Field label="Font size"><input type="number" min={0.1} max={1000} step={0.05} value={layer.fontSizePx} onChange={(e) => patch({ fontSizePx: Math.max(0.1, Number(e.target.value)) } as Partial<Layer>)} /></Field><Field label="Text color"><input type="color" value={toHex(layer.color)} onChange={(e) => patch({ color: rgba(e.target.value) } as Partial<Layer>)} /></Field></div>
         {layer.typographyVersion!==2&&<div className="button-row"><button aria-pressed={layer.fontWeight === 700} onClick={() => patch({ fontWeight: layer.fontWeight === 700 ? 400 : 700 } as Partial<Layer>)}>Bold</button><button aria-pressed={layer.fontStyle === 'italic'} onClick={() => patch({ fontStyle: layer.fontStyle === 'italic' ? 'normal' : 'italic' } as Partial<Layer>)}>Italic</button></div>}
+        <MicrotextControls layer={layer} />
         <Field label="Alignment"><select value={layer.align} onChange={(e) => patch({ align: e.target.value } as Partial<Layer>)}><option>left</option><option>center</option><option>right</option></select></Field>
         <div className="field-grid"><Field label="Line spacing"><input type="number" min={.5} max={5} step={.1} value={layer.lineHeight} onChange={(e) => patch({ lineHeight: Math.max(.5, Number(e.target.value)) } as Partial<Layer>)} /></Field><Field label="Letter spacing (em)"><input type="number" min={-.2} max={2} step={.01} value={layer.letterSpacingEm} onChange={(e) => patch({ letterSpacingEm: Number(e.target.value) } as Partial<Layer>)} /></Field></div>
       </>}

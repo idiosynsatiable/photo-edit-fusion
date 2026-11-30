@@ -35,3 +35,18 @@ button,input,select,textarea{font:inherit}button{font-size:13px;font-weight:500;
 .typography-controls fieldset { border:0; padding:0; margin:0; min-width:0; }
 .font-source-wrap { padding:14px; }
 @media(max-width:700px){.font-studio {padding:16px;} .font-source-wrap {max-height:260px;} .font-import .file-button {display:block;} .file-button input {max-width:100%;margin:8px 0 0;} }
+.microtext-controls { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border, #373d41); }
+.micro-proof-modal, .micr-studio { width: min(920px, calc(100vw - 24px)); }
+.micro-proof-scroll { max-height: 240px; overflow: auto; border: 1px solid #424a4e; border-radius: 8px; }
+.micro-proof-scroll canvas { display: block; max-width: none; }
+.micr-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.micr-tabs [aria-selected="true"] { color: #121714; background: #d7fa86; }
+.micr-source, .micr-specimen { overflow: auto; border: 1px solid #424a4e; border-radius: 8px; margin: 14px 0; }
+.micr-source canvas, .micr-specimen canvas { display: block; max-width: 100%; height: auto; }
+.micr-source canvas { max-height: 220px; object-fit: contain; }
+.micr-glyphs { display: flex; flex-wrap: wrap; gap: 4px; }
+.micr-glyphs span { padding: 5px 8px; background: #28312b; border-radius: 4px; font-family: monospace; }
+.micr-glyphs .uncertain { color: #ffc8a0; background: #4a2a20; }
+.issuer-link { display: inline-block; padding: 10px; color: #d7fa86; }
+.fine-text-report { padding: 12px; margin: 12px 0; border: 1px solid #696c42; border-radius: 8px; }
+.fine-text-report li { margin: 6px 0; }

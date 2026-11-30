@@ -26,6 +26,9 @@ test('production PWA reloads after app shell is cached and network is removed', 
     const response = await page.evaluate(async (name) => fetch('/tesseract/core/' + encodeURIComponent(name)).then((result) => result.status), file);
     expect(response).toBe(200);
   }
+  await page.getByRole('button', { name: 'MICR Workspace', exact: true }).click();
+  await expect(page.getByText('Reference fonts loaded on this device', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close MICR workspace', exact: true }).click();
   await context.setOffline(true);
   for (const file of manifest.wasmFiles) {
     const response = await page.evaluate(async (name) => fetch('/tesseract/core/' + encodeURIComponent(name)).then((result) => result.status), file);
@@ -38,4 +41,10 @@ test('production PWA reloads after app shell is cached and network is removed', 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Open Image', exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Font Extract (F)', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'MICR Workspace', exact: true }).click();
+  await expect(page.getByText('Reference fonts loaded on this device', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Design sample', exact: true }).click();
+  await page.getByLabel('MICR reference format').selectOption('cmc7');
+  await expect(page.getByRole('button', { name: 'Export labeled specimen PNG', exact: true })).toBeEnabled();
+
 });

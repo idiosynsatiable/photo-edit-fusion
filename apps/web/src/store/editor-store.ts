@@ -293,6 +293,7 @@ function assignDoc(target: Document, source: Document): void {
   target.layers = source.layers;
   target.bitmaps = source.bitmaps;
   target.background = source.background;
+  target.printPpi = source.printPpi;
   target.fonts = source.fonts;
   target.meta = source.meta;
 }

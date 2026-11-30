@@ -27,3 +27,7 @@ await writeFile(new URL('src/styles/editor-fonts.css', root), css.join('\n') + '
 console.log(`Prepared ${catalog.length} bundled font families and their licenses.`);
 
 await writeFile(new URL('fontkit.txt',licenseDir),await readFile(new URL('node_modules/fontkit/LICENSE',root),'utf8'));
+
+for (const [source, target] of [['NIMRA-OFL.txt','nimra-reference.txt'],['CMC7-NOTICE.txt','cmc7-visual-reference.txt']]) {
+  await writeFile(new URL(target, licenseDir), await readFile(new URL('src/assets/micr-reference/' + source, root), 'utf8'));
+}

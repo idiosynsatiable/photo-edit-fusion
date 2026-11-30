@@ -112,6 +112,7 @@ export const DocumentSchema = z.object({
   layers: z.record(z.string(), LayerSchema),
   bitmaps: z.record(z.string(), z.string()),
   background: RGBASchema,
+  printPpi: z.number().finite().int().min(1).max(1200).optional(),
   fonts: z.record(z.string(), z.object({ family: z.string().min(1), dataUrl: z.string().startsWith('data:'), weight: z.string(), style: z.enum(['normal', 'italic']), originalName: z.string().optional(), source: z.string().optional(), license: z.string().optional(), axes: z.record(z.string(), z.object({ name: z.string(), min: z.number().finite(), default: z.number().finite(), max: z.number().finite() })).optional() })).optional(),
   meta: z.object({
     createdAt: z.string(),
