@@ -304,3 +304,16 @@ test('typography lab stays usable on a narrow phone', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('typography-lab-mobile.png') });
 });
+test('first italic selection measures the loaded italic outlines before storing bounds', async ({ page }) => {
+  await addText(page);
+  await page.getByLabel('Font family', { exact: true }).selectOption('Lora');
+  await expect(page.getByLabel('Font style', { exact: true })).toBeEnabled();
+  await page.getByLabel('Font style', { exact: true }).selectOption('italic');
+  await expect(page.getByLabel('Font style', { exact: true })).toHaveValue('italic');
+  const doc = (await project(page)).document, l = doc.layers[doc.layerOrder[0]];
+  const actual = await page.evaluate(async (layer) => {
+    const { measureInk } = await import('/src/lib/typography.ts');
+    return measureInk(layer);
+  }, l);
+  expect(l.inkMetrics).toEqual(actual);
+});

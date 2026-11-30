@@ -83,6 +83,24 @@ export function TypographyControls({ layer }: { layer: TextLayer }): React.JSX.E
       if (token === request.current) setBusy(false);
     }
   }
+  async function style(value: 'normal' | 'italic'): Promise<void> {
+    const token = ++request.current;
+    setBusy(true);
+    setError('');
+    try {
+      await Promise.all((catalog?.weights ?? [layer.fontWeight]).map((weight) =>
+        prepareFont(layer.fontFamily, value, weight, s.doc),
+      ));
+      await ensureProjectFonts({ ...s.doc, layers: {
+        [layer.id]: { ...layer, fontStyle: value, typographyVersion: 2 },
+      } });
+      if (token === request.current) patch({ fontStyle: value });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (token === request.current) setBusy(false);
+    }
+  }
   async function exportSvg(): Promise<void> {
     setBusy(true);
     setError('');
@@ -190,7 +208,7 @@ export function TypographyControls({ layer }: { layer: TextLayer }): React.JSX.E
           <select
             aria-label="Font style"
             value={layer.fontStyle}
-            onChange={(e) => patch({ fontStyle: e.target.value as 'normal' | 'italic' })}
+            onChange={(e) => void style(e.target.value as 'normal' | 'italic')}
           >
             {[
               ...new Set([layer.fontStyle, ...(catalog?.styles ?? [asset?.style ?? 'normal'])]),
