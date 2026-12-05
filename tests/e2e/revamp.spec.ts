@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 test.beforeEach(async ({ page }) => { page.on('dialog', (dialog) => dialog.accept()); });
 async function photo(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/');
@@ -13,6 +14,52 @@ test('desktop empty canvas is transparent and matches the workspace design', asy
   await expect(page.getByRole('heading', { name: 'Make something yours.' })).toBeVisible();
   expect(await page.getByLabel('Photo editing canvas').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, 1, 1).data[3])).toBe(0);
   await page.screenshot({ path: test.info().outputPath('editor-desktop.png') });
+});
+test('editor keyboard shortcuts respect dialogs and modifier keys', async ({ page }) => {
+  await photo(page);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await expect(dialog).toBeVisible();
+  for (const key of ['Delete', 't', 'Control+z']) await page.keyboard.press(key);
+  await dialog.getByRole('button', { name: 'Close export', exact: true }).click();
+  await page.keyboard.press('Control+t');
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select test-photo.png', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toHaveCount(0);
+  await page.keyboard.press('t');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+Z');
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toBeVisible();
+});
+test('exports a lossless print PDF with physical page dimensions offline', async ({ page, context }) => {
+  await photo(page);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await dialog.getByLabel('Format').selectOption('pdf');
+  await dialog.getByLabel('Resolution (PPI)', { exact: true }).fill('72');
+  await context.setOffline(true);
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export PDF', exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('test-photo.pdf');
+  const output = test.info().outputPath('print-proof.pdf');
+  await download.saveAs(output);
+  const bytes = await readFile(output);
+  const pdf = bytes.toString('latin1');
+  expect(pdf).toMatch(/^%PDF-1\.4/);
+  expect(pdf).toMatch(/\/MediaBox \[0 0 128\.00000 96\.00000\]/);
+  const imageHeader = /\/Subtype \/Image \/Width 128 \/Height 96[^\n]+\/Length (\d+) >>\nstream\n/.exec(pdf);
+  expect(imageHeader).not.toBeNull();
+  const streamStart = imageHeader!.index + imageHeader![0].length;
+  const rgb = inflateSync(bytes.subarray(streamStart, streamStart + Number(imageHeader![1])));
+  expect(rgb.length).toBe(128 * 96 * 3);
+  const center = (48 * 128 + 64) * 3;
+  expect([...rgb.subarray(center, center + 3)]).toEqual([220, 30, 40]);
+  expect([...rgb.subarray(0, 3)]).toEqual([255, 255, 255]);
+  const xref = Number(/startxref\n(\d+)\n/.exec(pdf)?.[1]);
+  expect(pdf.slice(xref, xref + 4)).toBe('xref');
 });
 test('adding a second image keeps both layers, transforms are reversible, and reload restores them', async ({ page }) => {
   await photo(page);
