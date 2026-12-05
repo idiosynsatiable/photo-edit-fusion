@@ -3,6 +3,7 @@ import { createDocument } from '@pef/canvas-engine';
 import { useEditorStore, validSize } from '../store/editor-store.js';
 import { loadImage, readFileAsDataUrl, downloadBlob } from './file-utils.js';
 import { loadBitmaps, renderDocument } from './render.js';
+import { encodePrintPdf } from './print-pdf.js';
 import type { Document } from '@pef/shared';
 
 export async function importImages(files: File[], replace = false): Promise<void> {
@@ -25,16 +26,22 @@ export async function importImages(files: File[], replace = false): Promise<void
   } catch (error) { useEditorStore.getState().setNotice(error instanceof Error ? error.message : 'This image could not be opened. Try PNG or JPEG.'); }
 }
 
-export async function exportImage(doc: Document, options: { format: 'png' | 'jpeg' | 'webp'; width: number; height: number; quality: number; background: string; ppi?: number }): Promise<void> {
+export type ExportFormat = 'png' | 'jpeg' | 'webp' | 'pdf';
+
+export async function exportImage(doc: Document, options: { format: ExportFormat; width: number; height: number; quality: number; background: string; ppi?: number }): Promise<void> {
   if (!validSize(options.width, options.height)) throw new Error('Export dimensions must be positive, up to 16 megapixels.');
   const canvas = document.createElement('canvas'); canvas.width = options.width; canvas.height = options.height;
   const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('Image export is unavailable.');
   const cache = new Map<string, HTMLImageElement>(); await loadBitmaps(doc, cache); await document.fonts.ready;
   ctx.scale(options.width / doc.width, options.height / doc.height);
   renderDocument({ doc, ctx, bitmapCache: cache });
-  if (options.format === 'jpeg' || options.background !== 'transparent') {
+  if (options.format === 'jpeg' || options.format === 'pdf' || options.background !== 'transparent') {
     ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = options.background === 'transparent' ? '#ffffff' : options.background;
     ctx.fillRect(0, 0, doc.width, doc.height);
+  }
+  if (options.format === 'pdf') {
+    await downloadBlob(await encodePrintPdf(ctx, options.ppi ?? 300), `${doc.name || 'Untitled'}.pdf`);
+    return;
   }
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error('Could not encode image.')), `image/${options.format}`, options.quality));
   if (blob.type !== `image/${options.format}`) throw new Error('Your device does not support this format. Choose PNG.');

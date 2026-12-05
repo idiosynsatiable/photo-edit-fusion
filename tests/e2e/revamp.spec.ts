@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { inflateSync } from 'node:zlib';
 test.beforeEach(async ({ page }) => { page.on('dialog', (dialog) => dialog.accept()); });
 async function photo(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/');
@@ -31,6 +32,34 @@ test('editor keyboard shortcuts respect dialogs and modifier keys', async ({ pag
   await page.keyboard.press('Control+Shift+Z');
   await page.getByRole('tab', { name: 'Layers', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toBeVisible();
+});
+test('exports a lossless print PDF with physical page dimensions offline', async ({ page, context }) => {
+  await photo(page);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await dialog.getByLabel('Format').selectOption('pdf');
+  await dialog.getByLabel('Resolution (PPI)', { exact: true }).fill('72');
+  await context.setOffline(true);
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export PDF', exact: true }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('test-photo.pdf');
+  const output = test.info().outputPath('print-proof.pdf');
+  await download.saveAs(output);
+  const bytes = await readFile(output);
+  const pdf = bytes.toString('latin1');
+  expect(pdf).toMatch(/^%PDF-1\.4/);
+  expect(pdf).toMatch(/\/MediaBox \[0 0 128\.00000 96\.00000\]/);
+  const imageHeader = /\/Subtype \/Image \/Width 128 \/Height 96[^\n]+\/Length (\d+) >>\nstream\n/.exec(pdf);
+  expect(imageHeader).not.toBeNull();
+  const streamStart = imageHeader!.index + imageHeader![0].length;
+  const rgb = inflateSync(bytes.subarray(streamStart, streamStart + Number(imageHeader![1])));
+  expect(rgb.length).toBe(128 * 96 * 3);
+  const center = (48 * 128 + 64) * 3;
+  expect([...rgb.subarray(center, center + 3)]).toEqual([220, 30, 40]);
+  expect([...rgb.subarray(0, 3)]).toEqual([255, 255, 255]);
+  const xref = Number(/startxref\n(\d+)\n/.exec(pdf)?.[1]);
+  expect(pdf.slice(xref, xref + 4)).toBe('xref');
 });
 test('adding a second image keeps both layers, transforms are reversible, and reload restores them', async ({ page }) => {
   await photo(page);
