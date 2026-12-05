@@ -14,6 +14,24 @@ test('desktop empty canvas is transparent and matches the workspace design', asy
   expect(await page.getByLabel('Photo editing canvas').evaluate((c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, 1, 1).data[3])).toBe(0);
   await page.screenshot({ path: test.info().outputPath('editor-desktop.png') });
 });
+test('editor keyboard shortcuts respect dialogs and modifier keys', async ({ page }) => {
+  await photo(page);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await expect(dialog).toBeVisible();
+  for (const key of ['Delete', 't', 'Control+z']) await page.keyboard.press(key);
+  await dialog.getByRole('button', { name: 'Close export', exact: true }).click();
+  await page.keyboard.press('Control+t');
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select test-photo.png', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toHaveCount(0);
+  await page.keyboard.press('t');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+Z');
+  await page.getByRole('tab', { name: 'Layers', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toBeVisible();
+});
 test('adding a second image keeps both layers, transforms are reversible, and reload restores them', async ({ page }) => {
   await photo(page);
   const data = await page.getByLabel('Photo editing canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL().split(',')[1]!);
