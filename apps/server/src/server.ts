@@ -42,7 +42,11 @@ export async function buildServer(cfg: Config): Promise<FastifyInstance> {
   await app.register(fontIdRoutes);
   await app.register(aiCutRoutes);
   await app.register(aiEditRoutes);
-  await app.register(projectRoutes);
+  // The file store has a single local owner and no account-level authorization.
+  // Keep it off network-bound servers while retaining the local project API.
+  if (['127.0.0.1', '::1', 'localhost'].includes(cfg.PEF_SERVER_HOST)) {
+    await app.register(projectRoutes);
+  }
 
   return app;
 }
