@@ -45,6 +45,23 @@ describe('GET /api/health', () => {
     const body = r.json() as { status: string };
     expect(body.status).toBe('ok');
   });
+
+  it('allows the configured editor origin and withholds CORS approval from other origins', async () => {
+    const trusted = await app.inject({ method: 'GET', url: '/api/health', headers: { origin: cfg.PEF_CORS_ORIGIN } });
+    expect(trusted.headers['access-control-allow-origin']).toBe(cfg.PEF_CORS_ORIGIN);
+    const untrusted = await app.inject({ method: 'GET', url: '/api/health', headers: { origin: 'https://another-editor.invalid' } });
+    expect(untrusted.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('enforces the configured request budget', async () => {
+    const limited = await buildServer({ ...cfg, PEF_RATE_LIMIT_MAX: 1 });
+    try {
+      expect((await limited.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(200);
+      expect((await limited.inject({ method: 'GET', url: '/api/health' })).statusCode).toBe(429);
+    } finally {
+      await limited.close();
+    }
+  });
 });
 
 describe('GET /api/integrations', () => {
