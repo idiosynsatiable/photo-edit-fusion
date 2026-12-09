@@ -101,20 +101,20 @@ export function ExportModal({ onClose }: { onClose: () => void }): React.JSX.Ele
     <header><h2>Export image</h2><button aria-label="Close export" disabled={busy} onClick={close}><Icon name="close" /></button></header>
     <fieldset disabled={busy}>
       {layer && <label className="check-field"><input type="checkbox" checked={onlyLayer} onChange={(e) => { setOnlyLayer(e.target.checked); setCustomWidth(null); }} />Export selected layer as a sticker</label>}
-      <label className="field">Format<select value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)}><option value="png">PNG · transparent, lossless</option><option value="jpeg">JPEG · smaller photo files</option><option value="webp">WebP · compact with transparency</option><option value="pdf">PDF · lossless print page</option></select></label>
+      <label className="field">Format<select aria-label="Format" value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)}><option value="png">PNG · transparent, lossless</option><option value="jpeg">JPEG · smaller photo files</option><option value="webp">WebP · compact with transparency</option><option value="pdf">PDF · lossless print page</option></select></label>
       {pdf && <>
-        <label className="field">Paper size<select value={paper} onChange={(e) => setPaper(e.target.value as Paper)}>
+        <label className="field">Paper size<select aria-label="Paper size" value={paper} onChange={(e) => setPaper(e.target.value as Paper)}>
           <option value="artwork">Artwork size</option>
           {Object.entries(PRINT_PAPERS).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
         </select></label>
         {placement && <>
           <div className="field-grid">
-            <label className="field">Orientation<select value={landscape ? 'landscape' : 'portrait'} onChange={(e) => setLandscape(e.target.value === 'landscape')}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
-            <label className="field">Placement<select value={fit} onChange={(e) => setFit(e.target.value as PrintPlacement['fit'])}><option value="contain">Fit entire image</option><option value="cover">Fill and crop</option></select></label>
+            <label className="field">Orientation<select aria-label="Orientation" value={landscape ? 'landscape' : 'portrait'} onChange={(e) => setLandscape(e.target.value === 'landscape')}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+            <label className="field">Placement<select aria-label="Placement" value={fit} onChange={(e) => setFit(e.target.value as PrintPlacement['fit'])}><option value="contain">Fit entire image</option><option value="cover">Fill and crop</option></select></label>
           </div>
           <label className="field">Margin on each edge (mm)<input type="number" min={0} step="any" value={marginMm} onChange={(e) => setMarginMm(Number(e.target.value))} /></label>
         </>}
-        <label className="field">Print color<select value={grayscale ? 'gray' : 'color'} onChange={(e) => setGrayscale(e.target.value === 'gray')}><option value="color">Color</option><option value="gray">Grayscale</option></select></label>
+        <label className="field">Print color<select aria-label="Print color" value={grayscale ? 'gray' : 'color'} onChange={(e) => setGrayscale(e.target.value === 'gray')}><option value="color">Color</option><option value="gray">Grayscale</option></select></label>
         {proof && proof !== 'unavailable' && <div className="print-proof"><img src={proof} alt="Print preview" style={{ filter: grayscale ? 'grayscale(1)' : undefined }} /></div>}
         {proof === 'unavailable' && <p className="muted">The print preview could not be displayed.</p>}
         {invalidMargins && <p role="alert" className="error">The margins leave no room for the artwork.</p>}
@@ -135,7 +135,7 @@ export function ExportModal({ onClose }: { onClose: () => void }): React.JSX.Ele
       <p className="muted">{pdf ? 'Print at Actual Size to keep these dimensions.' : format === 'webp' ? 'WebP uses pixel dimensions. Choose PNG or JPEG to embed print density.' : 'Print density is embedded in the file. Your printer may apply its own scaling.'}</p>
       {lowDetail && <p role="status" className="error">Some imagery is below 240 effective PPI or will be enlarged. Inspect fine edges at 100% before printing.</p>}
       {(format === 'jpeg' || format === 'webp') && <label className="field">Quality · {Math.round(quality * 100)}%<input type="range" min={.1} max={1} step={.01} value={quality} onChange={(e) => setQuality(Number(e.target.value))} /></label>}
-      <label className="field">Background<select value={background} onChange={(e) => setBackground(e.target.value)}><option value="transparent">{format === 'jpeg' || pdf ? 'White behind transparent areas' : 'Preserve transparency'}</option><option value="#ffffff">White</option><option value="#000000">Black</option></select></label>
+      <label className="field">Background<select aria-label="Background" value={background} onChange={(e) => setBackground(e.target.value)}><option value="transparent">{format === 'jpeg' || pdf ? 'White behind transparent areas' : 'Preserve transparency'}</option><option value="#ffffff">White</option><option value="#000000">Black</option></select></label>
     </fieldset>
     {error && <p role="alert" className="error">{error}</p>}
     <button className="primary wide" disabled={busy || invalidMargins} onClick={() => void run()}><Icon name="export" />{busy ? 'Exporting…' : `Export ${format.toUpperCase()}`}</button>
