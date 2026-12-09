@@ -61,6 +61,42 @@ test('exports a lossless print PDF with physical page dimensions offline', async
   const xref = Number(/startxref\n(\d+)\n/.exec(pdf)?.[1]);
   expect(pdf.slice(xref, xref + 4)).toBe('xref');
 });
+test('exports paper presets with exact dimensions, white margins and grayscale samples', async ({ page, context }) => {
+  await photo(page);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await dialog.getByLabel('Format').selectOption('pdf');
+  await dialog.getByLabel('Paper size').selectOption('4x6');
+  await dialog.getByLabel('Orientation').selectOption('landscape');
+  await dialog.getByLabel('Placement').selectOption('cover');
+  await dialog.getByLabel('Resolution (PPI)', { exact: true }).fill('72');
+  await dialog.getByLabel('Print color').selectOption('gray');
+  await dialog.getByLabel('Margin on each edge (mm)').fill('60');
+  await expect(dialog.getByRole('alert')).toContainText('no room');
+  await expect(dialog.getByRole('button', { name: 'Export PDF' })).toBeDisabled();
+  await dialog.getByLabel('Margin on each edge (mm)').fill('12.7');
+  await expect(dialog.getByRole('img', { name: 'Print preview' })).toBeVisible();
+  await expect(dialog.getByLabel('Print width', { exact: true })).toHaveValue('6');
+  await expect(dialog.getByLabel('Print height', { exact: true })).toHaveValue('4.00');
+  await context.setOffline(true);
+
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export PDF' }).click();
+  const download = await pending;
+  const output = test.info().outputPath('paper-proof.pdf');
+  await download.saveAs(output);
+  const bytes = await readFile(output);
+  const pdf = bytes.toString('latin1');
+  expect(pdf).toContain('/MediaBox [0 0 432.00000 288.00000]');
+  const image = /\/Subtype \/Image \/Width 432 \/Height 288 \/ColorSpace \/DeviceGray[^\n]+\/Length (\d+) >>\nstream\n/.exec(pdf)!;
+  expect(image).not.toBeNull();
+  const start = image.index + image[0].length;
+  const gray = inflateSync(bytes.subarray(start, start + Number(image[1])));
+  expect(gray).toHaveLength(432 * 288);
+  expect(gray[144 * 432 + 216]).toBe(71);
+  expect(gray[30 * 432 + 216]).toBe(255);
+  expect(gray[144 * 432 + 10]).toBe(255);
+});
 test('adding a second image keeps both layers, transforms are reversible, and reload restores them', async ({ page }) => {
   await photo(page);
   const data = await page.getByLabel('Photo editing canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL().split(',')[1]!);
