@@ -177,3 +177,41 @@ test('mobile controls stay accessible without horizontal page overflow', async (
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select Text — Your text', exact: true })).toBeVisible();
 });
+
+test('a stale editor keeps its work in memory without overwriting the newer recovery', async ({ page, context }) => {
+  await page.goto('/');
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  const second = await context.newPage();
+  await second.goto('/');
+  await expect(second.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await second.getByLabel('Project name').fill('Newer local project');
+  await expect(second.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await page.bringToFront();
+  await page.getByLabel('Project name').fill('My separate work');
+  await expect(page.getByText(/Another tab saved a newer project/)).toBeVisible();
+  await expect(page.getByLabel('Project name')).toHaveValue('My separate work');
+  await page.reload();
+  await expect(page.getByLabel('Project name')).toHaveValue('Newer local project');
+  await second.close();
+});
+
+test('an unreadable recovery survives a page hide and further editing', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('photo-edit-fusion-local', 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const tx = request.result.transaction('documents', 'readwrite');
+      tx.objectStore('documents').put({ broken: true }, 'autosave');
+      tx.oncomplete = () => { request.result.close(); resolve(); };
+      tx.onabort = () => reject(tx.error);
+    };
+  }));
+  await page.reload();
+  await expect(page.getByText(/The recovery copy could not be opened/)).toBeVisible();
+  await page.getByLabel('Project name').fill('Unsaved work');
+  await expect(page.getByText('Recovery unavailable · use Save Project')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/The recovery copy could not be opened/)).toBeVisible();
+});
